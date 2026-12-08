@@ -42,7 +42,7 @@ import { restoreAssets } from './dotnet.js'
 
 /**
  * @typedef {{ commit?: string, path?: string }} Vcs
- * @typedef {{ name: string, version: string, license: string, url: string, texts: string[], bundledNotices?: string[], textSource?: string, vcs?: Vcs }} Package
+ * @typedef {{ name: string, version: string, license: string, url: string, texts: string[], bundledNotices?: string[], textSource?: string, usedUnder?: string, vcs?: Vcs }} Package
  */
 
 /** `vcs` when the published package names a commit or a folder, nothing otherwise. */
@@ -358,7 +358,7 @@ function nugetPackage(folder, name, version) {
 
 /** A Markdown table of packages. @param {Package[]} packages */
 export function noticesTable(packages) {
-  const rows = packages.map((p) => `| \`${p.name}\` | ${p.version} | ${p.license} | ${p.url} |`)
+  const rows = packages.map((p) => `| \`${p.name}\` | ${p.version} | ${p.license}${p.usedUnder ? ` (used under ${p.usedUnder})` : ''} | ${p.url} |`)
   return ['| Component | Version | License | Upstream |', '| --- | --- | --- | --- |', ...rows].join('\n')
 }
 
@@ -380,7 +380,9 @@ export function noticesText(packages, { title = 'Third-party notices' } = {}) {
   const firstAt = new Map()
   const out = [title, '='.repeat(title.length), '', `This program includes the following ${packages.length} third-party packages.`, '']
   for (const p of packages) {
-    out.push(rule, `${p.name} ${p.version}`, `License: ${p.license}`, `Upstream: ${p.url}`)
+    out.push(rule, `${p.name} ${p.version}`, `License: ${p.license}`)
+    if (p.usedUnder) out.push(`Used under: ${p.usedUnder}`)
+    out.push(`Upstream: ${p.url}`)
     if (p.textSource) out.push(`License text from: ${p.textSource}`)
     for (const t of textsOf(p)) {
       if (firstAt.has(t)) {
@@ -411,9 +413,15 @@ export function noticesText(packages, { title = 'Third-party notices' } = {}) {
 // several files, for a license whose conditions span more than one: Apache-2.0 asks for the NOTICE
 // file along with the license, and a package that includes code under another license has that
 // license's text too.
+//
+// A package that offers a choice of licenses (`MIT OR Apache-2.0`) is used under the one whose text
+// is carried, and the notices should say which. A pinned file may name the license it is the text
+// of (`license: 'MIT'`); when the package's expression offers a choice, the notices then say it is
+// used under that one. The name has to be one the expression offers — anything else is a problem,
+// since it would claim a license the package was never offered under.
 
 /**
- * @typedef {{ source: string, sha256?: string }} PinnedFile
+ * @typedef {{ source: string, sha256?: string, license?: string }} PinnedFile
  * @typedef {PinnedFile | PinnedFile[]} Pin
  */
 
@@ -431,7 +439,8 @@ const pinTable = (pins) => (typeof pins === 'string' ? (existsSync(pins) ? JSON.
  * Fills in the texts of packages that carry none from pinned, committed files. The notices of what a
  * package bundles are not its license text, so a package carrying only those is still filled in.
  *
- * Returns the packages (a filled one also gets `textSource`, the pinned URLs), the pins that
+ * Returns the packages (a filled one also gets `textSource`, the pinned URLs, and `usedUnder` when
+ * its expression offers a choice and the pinned files name the licenses chosen), the pins that
  * applied to nothing (`unused` — a package moved to another version, left the graph, or now
  * carries its own text), and the pins that could not be applied (`problems` — a file is missing,
  * or its digest is not the pinned one). A package with a problem keeps no text, so `withoutText`
@@ -464,8 +473,17 @@ export function applyPinned(packages, { pins, dir }) {
       }
       texts.push(bytes.toString('utf8').replace(/\r\n/g, '\n').trim())
     }
+    const chosen = [...new Set(files.map((f) => f.license).filter(Boolean))]
+    const offered = new Set(String(p.license).split(/\s+(?:OR|AND|WITH)\s+|[()\s]+/).filter(Boolean))
+    const foreign = chosen.filter((id) => !offered.has(id))
+    if (foreign.length) {
+      problems.push({ key, problem: `the pin names ${foreign.join(', ')}, which ${p.license} does not offer` })
+      return p
+    }
     applied.add(key)
-    return { ...p, texts, textSource: files.map((f) => f.source).join(', ') }
+    const filled = { ...p, texts, textSource: files.map((f) => f.source).join(', ') }
+    if (chosen.length && /\sOR\s/.test(p.license)) filled.usedUnder = chosen.join(' AND ')
+    return filled
   })
   const unused = Object.keys(table).filter((key) => !applied.has(key) && !problems.some((x) => x.key === key))
   return { packages: filled, unused, problems }

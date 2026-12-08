@@ -387,6 +387,26 @@ test('pinned texts fill in packages without one, only when the committed file is
   await assert.rejects(fetchPinned({ pins: pinsFile, dir: texts, fetch }), /a@1\.0\.0: .* is not the pinned text/)
 })
 
+test('a pinned text can name the license chosen, which the notices state when the package offers a choice', async () => {
+  const dir = scratch()
+  const fetch = async () => new Response('MIT License\n\nCopyright (c) Y')
+  const pins = {
+    'y@1.0.0': { source: 'https://src/y/LICENSE-MIT', license: 'MIT' },
+    'z@1.0.0': { source: 'https://src/z/LICENSE-MIT', license: 'MIT' },
+    'w@1.0.0': { source: 'https://src/w/LICENSE-MIT', license: 'MIT' },
+  }
+  await fetchPinned({ pins, dir, fetch })
+  assert.equal(pins['y@1.0.0'].license, 'MIT', 'recording a digest keeps the chosen license')
+  const pkg = (name, license) => ({ name, version: '1.0.0', license, url: `https://${name}`, texts: [] })
+  const { packages, problems } = applyPinned([pkg('y', 'Zlib OR Apache-2.0 OR MIT'), pkg('z', 'MIT'), pkg('w', 'Apache-2.0 OR Zlib')], { pins, dir })
+  assert.equal(packages[0].usedUnder, 'MIT')
+  assert.equal(packages[1].usedUnder, undefined, 'a single license is no choice to state')
+  assert.deepEqual(withoutText(packages).map((p) => p.name), ['w'])
+  assert.deepEqual(problems, [{ key: 'w@1.0.0', problem: 'the pin names MIT, which Apache-2.0 OR Zlib does not offer' }])
+  assert.match(noticesText(packages), /y 1\.0\.0\nLicense: Zlib OR Apache-2\.0 OR MIT\nUsed under: MIT\nUpstream: https:\/\/y\n/)
+  assert.match(noticesTable(packages), /\| `y` \| 1\.0\.0 \| Zlib OR Apache-2\.0 OR MIT \(used under MIT\) \|/)
+})
+
 test('a pin can list several files, all of which the package then carries', async () => {
   const dir = scratch()
   const served = { 'https://src/x/LICENSE': 'Apache License 2.0', 'https://src/x/NOTICE': 'X\nCopyright X' }

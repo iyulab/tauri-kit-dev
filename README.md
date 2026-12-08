@@ -392,7 +392,9 @@ notices/texts` downloads the pinned texts and records their SHA-256. `npx tauri-
 notice-pins --config notices.config.js` first finds a pin for each package still without a text —
 its license file at the commit it was published from (recorded by `cargo publish`, a nuspec, or an
 npm manifest) or else at its release tag, never a branch — adds those, fetches them, and names the
-packages it could not find one for. Read what it found before committing it. The pieces are
+packages it could not find one for. Read what it found before committing it. For a package that offers a choice of licenses, give the pinned file the
+license it is the text of (`{ "source": "…/LICENSE-MIT", "license": "MIT" }`): the notices then say
+the package is used under it (`Used under: MIT`), and a name the package does not offer fails. The pieces are
 exported from `@iyulab/tauri-kit-dev/notices` (`shippedNotices`, `noticesText`, `suggestPins`, the
 readers) for a document composed differently.
 

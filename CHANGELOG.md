@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Added
+
+- Notices: a pinned license file may name the license it is the text of (`license`, an SPDX id). For a package whose
+  expression offers a choice (`Zlib OR Apache-2.0 OR MIT`), the notices then state the license it is used under —
+  `Used under: MIT` in the text document, `(used under MIT)` in the table — and the package gets `usedUnder`. A name the
+  expression does not offer is reported as a problem with the pin, and the package keeps no text.
+
 ## [0.14.0] - 2026-11-16
 
 ### Changed
