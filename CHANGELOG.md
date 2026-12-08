@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-08
+
 ### Added
 
 - Notices: a pinned license file may name the license it is the text of (`license`, an SPDX id). For a package whose
