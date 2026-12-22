@@ -42,11 +42,12 @@
 //       src/public-text.js. --history also reads every commit, every line ever added and tag
 //       messages. Exits 1 when anything is found.
 //
-//   telemetry --app <resource> --resource-group <group> [--days <n>] [--version <x.y.z>]
+//   telemetry --app <resource> --resource-group <group> [--days <n>] [--version <x.y.z>] [--start <event>]
 //       For each version, from the Application Insights resource tauri-kit-diagnostics sends to: how
 //       often it was started, on how many installations, how many sessions it left unfinished and how
 //       many failures it reported, over the last --days (default 7). Read with the Azure CLI as the
-//       signed-in person. --version exits 1 when that version has not been started (a release's
+//       signed-in person. --start names the event the app sends at a start, when it is not
+//       SessionStart. --version exits 1 when that version has not been started (a release's
 //       verify step: has it arrived?).
 //
 //   versions --config <file> [--bump <x.y.z>]
@@ -84,7 +85,7 @@ import { checkRegistryDrift } from '../src/registry-drift.js'
 import { checkMachine } from '../src/machine.js'
 import { checkRepo, loadConfig } from '../src/public-text.js'
 import { bumpVersions, checkVersions } from '../src/versions.js'
-import { formatTelemetry, readTelemetry } from '../src/telemetry.js'
+import { formatTelemetry, notStarted, readTelemetry } from '../src/telemetry.js'
 import { runInSandbox } from '../src/sandbox.js'
 import { compareFolders, formatComparison } from '../src/visual.js'
 
@@ -93,7 +94,7 @@ const USAGE = `usage: tauri-kit-dev gate --config <file> [--list] [--only a,b] [
        tauri-kit-dev notices --config <file> [--strict] [--check]
        tauri-kit-dev notice-pins (--config <file> | --pins <file> --dir <dir>)
        tauri-kit-dev public-text [--config <file>] [--history] [<repo>...]
-       tauri-kit-dev telemetry --app <resource> --resource-group <group> [--days <n>] [--version <x.y.z>]
+       tauri-kit-dev telemetry --app <resource> --resource-group <group> [--days <n>] [--version <x.y.z>] [--start <event>]
        tauri-kit-dev versions --config <file> [--bump <x.y.z>]
        tauri-kit-dev machine [--dotnet]
        tauri-kit-dev sandbox <installer> --exe <file> [--identifier <id>] [--extra <script>] [--without-webview2] [--prepare]
@@ -291,23 +292,23 @@ async function sandbox(argv) {
 }
 
 async function telemetry(argv) {
-  const args = parseArgs(argv, { options: ['--app', '--resource-group', '--days', '--version'] })
+  const args = parseArgs(argv, { options: ['--app', '--resource-group', '--days', '--version', '--start'] })
   const { '--app': app, '--resource-group': resourceGroup } = args.options
   if (!app || !resourceGroup) throw new Error(`telemetry needs --app <resource> and --resource-group <group>
 ${USAGE}`)
   const daysText = args.options['--days'] ?? '7'
   const days = Number.parseInt(daysText, 10)
   if (!Number.isInteger(days) || days < 1 || String(days) !== daysText) throw new Error(`--days must be a whole number of days — got "${daysText}"`)
-  const rows = await readTelemetry({ app, resourceGroup, days })
+  const rows = await readTelemetry({ app, resourceGroup, days, start: args.options['--start'] })
   console.log(rows.length ? formatTelemetry(rows) : `  nothing reported in the last ${days} days`)
   const version = args.options['--version']
   if (version === undefined) return 0
   const row = rows.find((r) => r.version === version)
   if (!row?.launches) {
-    console.error(`\n${version} has not been started anywhere in the last ${days} days.`)
+    console.error(`\n${notStarted(rows, version, { days, start: args.options['--start'] })}`)
     return 1
   }
-  console.log(`\n${version}: started ${row.launches} times on ${row.installs} installations, ${row.unfinished} unfinished, ${row.exceptions} failures reported.`)
+  console.log(`\n${version}: started ${row.launches} times${row.installs ? ` on ${row.installs} installations` : ''}, ${row.unfinished} unfinished, ${row.exceptions} failures reported.`)
   return 0
 }
 

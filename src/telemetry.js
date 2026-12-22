@@ -2,7 +2,7 @@
 // many sessions it left unfinished (it ended without saying so — a crash, a kill, a power cut), and how many failures it
 // reported — read from the Application Insights resource tauri-kit-diagnostics sends to, under the names it uses
 // (`SessionStart`, `SessionUnfinished`, exception items, the installation as the user, the version as the
-// application's). A release's verify step reads it to see the new version arrive and how it fares beside the last one.
+// application's). An app that sends an event of its own at each start names it instead of `SessionStart`. A release's verify step reads it to see the new version arrive and how it fares beside the last one.
 //
 // Read as the person running it, signed in to the Azure CLI — which gives the resource's application id and an access
 // token; the query goes to the Application Insights API. Nothing here holds a key or a connection string.
@@ -11,25 +11,30 @@ import { exec, execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 
 /**
- * @typedef {{ version: string, launches: number, installs: number, unfinished: number, exceptions: number }} VersionRow
+ * @typedef {{ version: string, launches: number, installs: number, unfinished: number, exceptions: number, events: number }} VersionRow
  */
 
-/** The query: one row per version seen in the last `days` days, the newest first. */
-export function telemetryQuery(days) {
+/** The event tauri-kit-diagnostics sends when a session starts. */
+export const START_EVENT = 'SessionStart'
+
+/** The query: one row per version seen in the last `days` days, the newest first; `start` is the event a start sends. */
+export function telemetryQuery(days, start = START_EVENT) {
+  if (!/^[\w. -]+$/.test(start)) throw new Error(`not an event name: "${start}"`)
   if (!Number.isInteger(days) || days < 1) throw new Error(`days must be a whole number of days — got ${days}`)
   return [
     'union customEvents, exceptions',
     `| where timestamp > ago(${days}d)`,
-    "| extend start = itemType == 'customEvent' and name == 'SessionStart'",
+    `| extend start = itemType == 'customEvent' and name == '${start}'`,
     '| summarize',
     '    launches = countif(start),',
-    '    installs = dcountif(user_Id, start),',
+    '    installs = dcountif(user_Id, start and isnotempty(user_Id)),',
     "    unfinished = countif(itemType == 'customEvent' and name == 'SessionUnfinished'),",
     "    exceptions = countif(itemType == 'exception'),",
+    "    events = countif(itemType == 'customEvent'),",
     '    seen = max(timestamp)',
     '    by version = application_Version',
     '| order by seen desc',
-    '| project version, launches, installs, unfinished, exceptions',
+    '| project version, launches, installs, unfinished, exceptions, events',
   ].join('\n')
 }
 
@@ -49,6 +54,7 @@ export function versionRows(answer) {
     installs: Number(r.installs),
     unfinished: Number(r.unfinished),
     exceptions: Number(r.exceptions),
+    events: Number(r.events),
   }))
 }
 
@@ -72,10 +78,10 @@ async function az(args) {
  * and an access token from the Azure CLI, signed in as the person running it, then the query to the Application
  * Insights API.
  *
- * @param {{ app: string, resourceGroup: string, days?: number, cli?: (args: string[]) => Promise<string>, fetchImpl?: typeof fetch }} options
+ * @param {{ app: string, resourceGroup: string, days?: number, start?: string, cli?: (args: string[]) => Promise<string>, fetchImpl?: typeof fetch }} options
  */
-export async function readTelemetry({ app, resourceGroup, days = 7, cli = az, fetchImpl = fetch }) {
-  const query = telemetryQuery(days)
+export async function readTelemetry({ app, resourceGroup, days = 7, start = START_EVENT, cli = az, fetchImpl = fetch }) {
+  const query = telemetryQuery(days, start)
   let appId, token
   try {
     appId = await cli(['monitor', 'app-insights', 'component', 'show', '--app', app, '--resource-group', resourceGroup, '--query', 'appId', '-o', 'tsv'])
@@ -100,4 +106,12 @@ export function formatTelemetry(rows) {
   const cells = [head, ...rows.map((r) => [r.version, r.launches, r.installs, r.unfinished, r.exceptions].map(String))]
   const widths = head.map((_, i) => Math.max(...cells.map((c) => c[i].length)))
   return cells.map((c) => '  ' + c.map((v, i) => (i === 0 ? v.padEnd(widths[i]) : v.padStart(widths[i]))).join('  ')).join('\n')
+}
+
+/** Why `version` counts as not started: nothing came from it, or its events came and none is the start event. */
+export function notStarted(rows, version, { days, start = START_EVENT }) {
+  const events = rows.find((r) => r.version === version)?.events ?? 0
+  return events
+    ? `${version} sent ${events} events in the last ${days} days, none of them "${start}" — name the event this app sends at a start with --start <event>.`
+    : `${version} has not been started anywhere in the last ${days} days.`
 }

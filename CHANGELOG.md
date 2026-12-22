@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added
+
+- `telemetry --start <event>`: the event an app sends at a start, for one that does not send `SessionStart`. `readTelemetry` and
+  `telemetryQuery` take it as `start`, and each row carries `events`, how many events the version sent.
+
+### Fixed
+
+- `telemetry --version` said a version "has not been started anywhere" when its events had arrived under another start event's
+  name. It now says that events arrived and how to name the event. Installations are counted only from events that carry one.
+
 ## [0.15.0] - 2026-12-08
 
 ### Added
