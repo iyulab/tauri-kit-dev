@@ -11,6 +11,8 @@
 
 - `telemetry --version` said a version "has not been started anywhere" when its events had arrived under another start event's
   name. It now says that events arrived and how to name the event. Installations are counted only from events that carry one.
+- `Cdp.press('Enter')` sends the character the key types, so a focused field of a native form submits it. Before, only the
+  page's own key handlers heard it. `press` takes `text` for other keys that type a character.
 
 ## [0.15.0] - 2026-12-08
 

@@ -144,10 +144,14 @@ export class Cdp {
     return this.send('Input.insertText', { text })
   }
 
-  /** Presses one key, with optional modifiers (1 = Alt, 2 = Ctrl, 4 = Meta, 8 = Shift). */
-  async press(key, { code = key, modifiers = 0, keyCode } = {}) {
+  /**
+   * Presses one key, with optional modifiers (1 = Alt, 2 = Ctrl, 4 = Meta, 8 = Shift). `text` is the character
+   * the key types; a key pressed without one reaches the page's key handlers but not what the browser does with
+   * the character. Enter carries its own, so it submits a form or breaks a line as it does for a person.
+   */
+  async press(key, { code = key, modifiers = 0, keyCode = key === 'Enter' ? 13 : undefined, text = key === 'Enter' ? '\r' : undefined } = {}) {
     const base = { key, code, modifiers, windowsVirtualKeyCode: keyCode }
-    await this.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...base })
+    await this.send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', ...base, text })
     await this.send('Input.dispatchKeyEvent', { type: 'keyUp', ...base })
   }
 

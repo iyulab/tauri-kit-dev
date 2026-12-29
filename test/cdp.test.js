@@ -97,3 +97,16 @@ test('on hears the events of its method until it is stopped', async (t) => {
   stop()
   assert.deepEqual(heard, ['one', 'two'])
 })
+
+test('press sends the character a key types: Enter always, another key when told', async () => {
+  const sent = []
+  const press = (...args) => Cdp.prototype.press.call({ send: async (_method, params) => sent.push(params) }, ...args)
+  await press('Enter')
+  await press('Escape')
+  await press('a', { text: 'a' })
+  assert.deepEqual(sent.map(({ type, key, text }) => [type, key, text]), [
+    ['keyDown', 'Enter', '\r'], ['keyUp', 'Enter', undefined],
+    ['rawKeyDown', 'Escape', undefined], ['keyUp', 'Escape', undefined],
+    ['keyDown', 'a', 'a'], ['keyUp', 'a', undefined],
+  ])
+})
