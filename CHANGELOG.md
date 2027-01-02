@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.16.0] - 2027-01-02
+
 ### Added
 
 - `telemetry --start <event>`: the event an app sends at a start, for one that does not send `SessionStart`. `readTelemetry` and
